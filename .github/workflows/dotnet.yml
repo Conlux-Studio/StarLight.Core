@@ -52,19 +52,29 @@ jobs:
   publish:
     needs: build
     runs-on: windows-latest
+    # 显式声明 permissions 后，GitHub Packages 推送也需要 packages: write
+    permissions:
+      id-token: write      # OIDC
+      contents: read       # actions/checkout
+      packages: write      # GitHub NuGet
+  
     steps:
       - uses: actions/checkout@v3
+  
       - name: 安装 .NET 8.0 环境
         uses: actions/setup-dotnet@v2
         with:
           dotnet-version: '8.0.x'
+  
       - name: 下载构建工件
         uses: actions/download-artifact@v4
         with:
           name: nupkg
           path: nupkg
+  
       - name: 列出 NuGet 包文件
         run: dir nupkg
+  
       - name: 获取 NuGet 包版本
         id: get_version
         shell: pwsh
@@ -72,20 +82,29 @@ jobs:
           $nupkgFiles = Get-ChildItem -Path D:\a\StarLight.Core\StarLight.Core\nupkg\*.nupkg
           Write-Host "Found .nupkg files:"
           $nupkgFiles | ForEach-Object { Write-Host $_.FullName }
-          
+  
           $file = $nupkgFiles[0]
           Write-Host "Processing file: $($file.Name)"
           $version = ($file.Name | Select-String -Pattern "\d+\.\d+\.\d+(-\w+)?").Matches.Value
           Write-Host "Extracted version from $($file.Name): $version"
           echo "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+  
       - name: 检查版本
         run: echo "VERSION=${{ env.VERSION }}"
+  
       - name: 推送至 Github NuGet
         run: dotnet nuget push "D:\a\StarLight.Core\StarLight.Core\nupkg\*.nupkg" --source "https://nuget.pkg.github.com/Conlux-Studio/index.json" --api-key ${{ secrets.GITHUB_TOKEN }} --skip-duplicate
         env:
           NUGET_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  
+      - name: 获取临时 API key
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+  
       - name: 推送至 NuGet.org
-        run: dotnet nuget push "D:\a\StarLight.Core\StarLight.Core\nupkg\*.nupkg" -k ${{ secrets.NUGET_API_KEY }} -s https://api.nuget.org/v3/index.json
+        run: dotnet nuget push "D:\a\StarLight.Core\StarLight.Core\nupkg\*.nupkg" --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
 
   release:
     needs: publish
@@ -156,4 +175,3 @@ jobs:
           upload_url: ${{ steps.create_release.outputs.upload_url }}
           asset_path: nupkg/StarLight_Core.${{ env.VERSION }}.nupkg
           asset_name: StarLight_Core.${{ env.VERSION }}.nupkg
-          asset_content_type: application/zip
