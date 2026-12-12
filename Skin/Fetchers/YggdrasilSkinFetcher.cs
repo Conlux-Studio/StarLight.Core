@@ -30,7 +30,7 @@ public class YggdrasilSkinFetcher
     /// <returns>皮肤图片字节信息</returns>
     public static async Task<byte[]> GetYggdrasilSkinAsync(string serverUrl, string uuid)
     {
-        var baseUrl = serverUrl.TrimEnd("/");
+        var baseUrl = serverUrl.TrimEnd('/');
         uuid = uuid.Replace("-", "");
         var skinJson = await HttpUtil.GetStringAsync($"{baseUrl}/sessionserver/session/minecraft/profile/{uuid}");
         var skinUrl =
